@@ -1,0 +1,70 @@
+rules_version = '2';
+// Gazi BESYO Teşkilatı — Firestore güvenlik kuralları
+// Başkan (admin) her şeyi yönetir.
+// Bölüm başkanı (bolum): kendi bölümünü görür, teşkilatçı ekler/çıkarır, programlarda seçim yapar.
+// Sınıf başkanı (sinif): kendi bölümünü ve programları görür.
+// Herkes kendi yoklamasını (okulda / okulda değil) işaretler; yoklama listesini sadece başkan görür.
+// Bölüm ve sınıf başkanları sadece kendi bölümlerini görür.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function prof() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active() { return signed() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && prof().active == true; }
+    function admin() { return active() && prof().role == 'admin'; }
+    function bolum() { return active() && (prof().role == 'bolum' || prof().role == 'user'); }
+    function myOrg() { return prof().orgId; }
+    function noSetup() { return !exists(/databases/$(database)/documents/meta/setup); }
+
+    match /meta/{doc} {
+      allow read: if true;
+      allow write: if admin() || (doc == 'setup' && signed() && noSetup());
+    }
+
+    match /users/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || admin() || (active() && resource.data.orgId == myOrg()));
+      allow create: if admin()
+        || (signed() && request.auth.uid == uid && request.resource.data.role == 'admin' && noSetup());
+      allow update: if admin()
+        || (signed() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLogin', 'atSchool', 'atSince', 'durum', 'durumAt']));
+      allow delete: if admin();
+    }
+
+    match /yoklama/{id} {
+      allow read: if admin();
+      allow create: if active() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if admin();
+    }
+
+    match /orgs/{id} {
+      allow read: if active();
+      allow write: if admin();
+    }
+
+    match /ranks/{id} {
+      allow read: if active();
+      allow write: if admin();
+    }
+
+    match /people/{id} {
+      allow read: if admin() || (active() && resource.data.orgId == myOrg());
+      allow create: if admin() || (bolum()
+        && request.resource.data.orgId == myOrg()
+        && request.resource.data.keys().hasOnly(['name', 'phone', 'orgId', 'sinif', 'createdAt', 'createdBy']));
+      allow update: if admin();
+      allow delete: if admin() || (bolum() && resource.data.orgId == myOrg());
+    }
+
+    match /programs/{id} {
+      allow read: if active();
+      allow write: if admin();
+    }
+
+    match /assigns/{id} {
+      allow read: if admin() || (active() && resource.data.orgId == myOrg());
+      allow create, update: if admin() || (bolum()
+        && request.resource.data.orgId == myOrg()
+        && id == request.resource.data.programId + '_' + myOrg());
+      allow delete: if admin();
+    }
+  }
+}
