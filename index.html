@@ -240,7 +240,6 @@ body.leaving .top,body.leaving nav,body.leaving main{transition:opacity .35s eas
 .gbtn{width:100%;min-height:54px;border:0;border-radius:12px;background:var(--metal);color:#0a0a0b;font:700 20px "Saira Condensed",sans-serif;letter-spacing:.12em;position:relative;overflow:hidden;box-shadow:0 10px 30px #0009}
 .gbtn:disabled{opacity:.6}
 .gbtn::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,#ffffffaa 50%,transparent 70%);transform:translateX(-120%)}
-.gdev{width:100%;min-height:46px;border-radius:12px;background:none;border:1px dashed #4a4a51;color:var(--mut);font-weight:600;font-size:15px}
 .gerr{min-height:20px;margin:0;color:var(--red);font-size:14px;text-align:center}
 .gfoot{position:relative;margin:16px 0 0;color:#6d6d73;font-size:12.5px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center}
 .gfoot .mode{font-size:12.5px;font-weight:500}
@@ -279,7 +278,6 @@ body.locked{overflow:hidden}
     <label class="gi" id="gp2w" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 5 5L20 7"/></svg><input id="gp2" type="password" autocomplete="new-password" placeholder="Şifre tekrar" aria-label="Şifre tekrar"></label>
     <label class="grem" id="gremw"><input type="checkbox" id="grem" checked> Beni hatırla</label>
     <button type="button" class="gbtn sv" id="gbtn" disabled><span>GİRİŞ YAP</span></button>
-    <button type="button" class="gdev" id="gdev" hidden>Direkt giriş (geçici · sadece yerel mod)</button>
     <p class="gerr" id="gerr" role="alert"></p>
   </form>
   <div class="gfoot"><span class="mode" id="gmode"></span><span>Spor Bilimleri Fakültesi · Yetkisiz giriş yasaktır</span><button type="button" class="btn sm ghost" id="ginst" hidden>Uygulamayı yükle</button></div>
@@ -864,7 +862,6 @@ function showGate(msg){
   $('#gbtn span').textContent=SETUP?'HESABI OLUŞTUR':'GİRİŞ YAP';
   $('#gp2w').hidden=!SETUP;$('#gremw').hidden=SETUP;$('#gbtn').disabled=false;
   $('#gp').setAttribute('autocomplete',SETUP?'new-password':'current-password');
-  $('#gdev').hidden=B.mode!=='local';
   $('#gmode').innerHTML=B.mode==='fb'?'<span class="dot on"></span>Sunucuya bağlı':'<span class="dot"></span>Yerel mod · veriler bu cihazda';
   $('#ginst').hidden=!INST;
   $('#gu').value='';$('#gp').value='';$('#gp2').value='';$('#gerr').textContent=msg||'';
@@ -884,8 +881,6 @@ async function seed(){
   if(!have.o)BOLUM.forEach((name,i)=>B.add('orgs',{name,note:'',heads:{},order:i,createdAt:Date.now()}));
 }
 $('#geye').onclick=()=>{const i=$('#gp'),on=i.type==='password';i.type=on?'text':'password';$('#gp2').type=i.type;$('#geye').setAttribute('aria-label',on?'Şifreyi gizle':'Şifreyi göster')};
-$('#gdev').onclick=async()=>{if(B.mode!=='local')return;const u=Local.d.users.find(x=>x.role==='admin'&&x.active);
-  if(!u){SETUP=false;ME={uid:'direkt',username:'baskan',role:'admin',orgId:'',active:true};await seed()}else ME=prof(u);enter()};
 $('#ginst').onclick=()=>{if(INST){INST.prompt();INST.userChoice.finally(()=>{INST=null;$('#ginst').hidden=true})}};
 wire('#gform',async()=>{
   const un=uName($('#gu').value),pw=$('#gp').value;
