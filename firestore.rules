@@ -4,7 +4,7 @@ rules_version = '2';
 // Bölüm başkanı (bolum): kendi bölümünü görür, teşkilatçı ekler/çıkarır, programlarda seçim yapar.
 // Sınıf başkanı (sinif): kendi bölümünü ve programları görür.
 // Fakülte İkinci Başkan Yardımcısı (izle): tüm teşkilatı görür, hiçbir şeyi değiştiremez.
-// Herkes kendi yoklamasını (okulda / okulda değil) işaretler; yoklama listesini sadece başkan görür.
+// Herkes kendi yoklamasını işaretler; fakülte yönetiminin anlık durumunu herkes görür, hareket geçmişini sadece başkan görür.
 // Bölüm ve sınıf başkanları sadece kendi bölümlerini görür.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -24,7 +24,7 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if signed() && (request.auth.uid == uid || seeAll() || (active() && resource.data.orgId == myOrg()));
+      allow read: if signed() && (request.auth.uid == uid || seeAll() || (active() && resource.data.orgId == myOrg()) || (active() && resource.data.role in ['admin', 'izle']));
       allow create: if admin()
         || (signed() && request.auth.uid == uid && request.resource.data.role == 'admin' && noSetup());
       allow update: if admin()
