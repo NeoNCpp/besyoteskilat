@@ -3,6 +3,7 @@ rules_version = '2';
 // Başkan (admin) her şeyi yönetir.
 // Bölüm başkanı (bolum): kendi bölümünü görür, teşkilatçı ekler/çıkarır, programlarda seçim yapar.
 // Sınıf başkanı (sinif): kendi bölümünü ve programları görür.
+// Fakülte İkinci Başkan Yardımcısı (izle): tüm teşkilatı görür, hiçbir şeyi değiştiremez.
 // Herkes kendi yoklamasını (okulda / okulda değil) işaretler; yoklama listesini sadece başkan görür.
 // Bölüm ve sınıf başkanları sadece kendi bölümlerini görür.
 service cloud.firestore {
@@ -11,6 +12,8 @@ service cloud.firestore {
     function prof() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function active() { return signed() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && prof().active == true; }
     function admin() { return active() && prof().role == 'admin'; }
+    function viewer() { return active() && prof().role == 'izle'; }
+    function seeAll() { return admin() || viewer(); }
     function bolum() { return active() && (prof().role == 'bolum' || prof().role == 'user'); }
     function myOrg() { return prof().orgId; }
     function noSetup() { return !exists(/databases/$(database)/documents/meta/setup); }
@@ -21,7 +24,7 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if signed() && (request.auth.uid == uid || admin() || (active() && resource.data.orgId == myOrg()));
+      allow read: if signed() && (request.auth.uid == uid || seeAll() || (active() && resource.data.orgId == myOrg()));
       allow create: if admin()
         || (signed() && request.auth.uid == uid && request.resource.data.role == 'admin' && noSetup());
       allow update: if admin()
@@ -46,7 +49,7 @@ service cloud.firestore {
     }
 
     match /people/{id} {
-      allow read: if admin() || (active() && resource.data.orgId == myOrg());
+      allow read: if seeAll() || (active() && resource.data.orgId == myOrg());
       allow create: if admin() || (bolum()
         && request.resource.data.orgId == myOrg()
         && request.resource.data.keys().hasOnly(['name', 'phone', 'orgId', 'sinif', 'createdAt', 'createdBy']));
@@ -60,7 +63,7 @@ service cloud.firestore {
     }
 
     match /assigns/{id} {
-      allow read: if admin() || (active() && resource.data.orgId == myOrg());
+      allow read: if seeAll() || (active() && resource.data.orgId == myOrg());
       allow create, update: if admin() || (bolum()
         && request.resource.data.orgId == myOrg()
         && id == request.resource.data.programId + '_' + myOrg());

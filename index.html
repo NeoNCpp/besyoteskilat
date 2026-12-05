@@ -326,7 +326,7 @@ const TODAY=()=>ymd(new Date());
 const SINIF=[1,2,3,4];
 const BOLUM=['Antrenörlük Eğitimi','Beden Eğitimi ve Spor Öğretmenliği','Spor Yöneticiliği','Rekreasyon'];
 const DEF_RANKS=[['Sorumlu','#e3e3e6'],['Üye','#8b8b92']];
-const ROLE={admin:'Başkan',bolum:'Bölüm başkanı',sinif:'Sınıf başkanı'};
+const ROLE={admin:'Başkan',izle:'Fakülte İkinci Başkan Yardımcısı',bolum:'Bölüm başkanı',sinif:'Sınıf başkanı'};
 const roleOf=u=>!u?'':u.role==='user'?'bolum':u.role;
 const rname=u=>ROLE[roleOf(u)]||'';
 const utitle=u=>{const r=u&&u.rankId&&S.ranks.find(x=>x.id===u.rankId);return r?r.name:rname(u)};
@@ -396,10 +396,10 @@ const Local={
   async setPassword(id,pw){const u=this.d.users.find(x=>x.id===id);u.salt=uid();u.hash=await hash(pw,u.salt);this.save()},
   async changeMine(old,pw){const u=this.d.users.find(x=>x.id===ME.uid);if(!u||u.hash!==await hash(old,u.salt))throw new Error('bad');await this.setPassword(u.id,pw)},
   subscribe(){this.emit()},unsubscribe(){},
-  emit(){const adm=ME&&ME.role==='admin',o=ME&&ME.orgId;
+  emit(){const all=ME&&(ME.role==='admin'||ME.role==='izle'),adm=ME&&ME.role==='admin',o=ME&&ME.orgId;
     for(const k of COLS)S[k]=this.d[k].map(x=>({...x}));
-    if(ME&&!adm){S.people=S.people.filter(p=>p.orgId===o);S.assigns=S.assigns.filter(a=>a.orgId===o)}
-    S.users=this.d.users.map(({hash,salt,...r})=>r).filter(u=>adm||u.id===ME.uid||u.orgId===o);
+    if(ME&&!all){S.people=S.people.filter(p=>p.orgId===o);S.assigns=S.assigns.filter(a=>a.orgId===o)}
+    S.users=this.d.users.map(({hash,salt,...r})=>r).filter(u=>all||u.id===ME.uid||u.orgId===o);
     S.yoklama=adm?this.d.yoklama.map(x=>({...x})):[];
     onData('all')},
   col(c){return c==='users'?this.d.users:this.d[c]},
@@ -439,7 +439,7 @@ const FB={
     const tok=this.tok=(this.tok||0)+1,uidv=ME.uid;
     const L=(c,q)=>this.uns.push(q.onSnapshot(s=>{if(tok!==this.tok)return;S[c]=s.docs.map(d=>({id:d.id,...d.data()}));onData(c)},e=>{console.error(c,e);toast('Veriler alınamadı ('+c+')')}));
     L('orgs',fs.collection('orgs'));L('ranks',fs.collection('ranks'));L('programs',fs.collection('programs'));
-    if(adm){L('users',fs.collection('users'));L('people',fs.collection('people'));L('assigns',fs.collection('assigns'));L('yoklama',fs.collection('yoklama').where('day','==',TODAY()))}
+    if(adm||ME.role==='izle'){L('users',fs.collection('users'));L('people',fs.collection('people'));L('assigns',fs.collection('assigns'));if(adm)L('yoklama',fs.collection('yoklama').where('day','==',TODAY()));else S.yoklama=[]}
     else{L('users',fs.collection('users').where('orgId','==',o));L('people',fs.collection('people').where('orgId','==',o));L('assigns',fs.collection('assigns').where('orgId','==',o));S.yoklama=[]}
     this.uns.push(fs.doc('users/'+uidv).onSnapshot(d=>{if(tok!==this.tok||!ME||ME.uid!==uidv)return;
       if(!d.exists||!d.data().active){toast('Hesabın kapatıldı');doLogout();return}
@@ -454,8 +454,10 @@ const FB={
 /* ===== veri erişimi ===== */
 const isAdmin=()=>!!ME&&ME.role==='admin';
 const isBolum=()=>roleOf(ME)==='bolum';
+const isViewer=()=>roleOf(ME)==='izle';
+const seeAll=()=>isAdmin()||isViewer();
 const canEdit=oid=>isAdmin()||(isBolum()&&ME.orgId===oid);
-const ROLEORD={admin:0,bolum:1,sinif:2};
+const ROLEORD={admin:0,izle:1,bolum:2,sinif:3};
 const uRank=u=>{const R=ranks(),i=R.findIndex(r=>r.id===u.rankId);return i<0?R.length:i};
 const sortU=a=>a.sort((x,y)=>uRank(x)-uRank(y)||(x.createdAt||0)-(y.createdAt||0)||dname(x).localeCompare(dname(y),'tr'));
 const present=u=>!!u&&!!u.atSchool&&!!u.atSince&&ymd(new Date(u.atSince))===TODAY();
@@ -493,7 +495,7 @@ function onData(col){
   if(col==='programs'||col==='all'){const key='gbt-seen-'+ME.uid;let seen=lsGet(key,null);const ids=S.programs.map(p=>p.id);
     if(!seen){seen=ids;lsSet(key,seen)}
     const nw=S.programs.filter(p=>!seen.includes(p.id));
-    if(nw.length&&!firstProg&&!isAdmin()){nw.forEach(p=>{if(!FRESH.has(p.id)){toast('Yeni program: '+p.title);notify('Yeni program',p.title)}})}
+    if(nw.length&&!firstProg&&!seeAll()){nw.forEach(p=>{if(!FRESH.has(p.id)){toast('Yeni program: '+p.title);notify('Yeni program',p.title)}})}
     nw.forEach(p=>FRESH.add(p.id));if(view==='prog')lsSet(key,ids);firstProg=false}
   if(isAdmin()&&col!=='orgs'&&col!=='ranks'){const key='gbt-notified',done=lsGet(key,[]);const al=alerts().filter(a=>a.st!=='bekliyor');const keys=al.map(a=>a.p.id+'_'+a.oid+'_'+a.st+'_'+a.n);
     const nw=al.filter((a,i)=>!done.includes(keys[i]));
@@ -504,9 +506,9 @@ function onData(col){
 let raf=0;function schedule(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;render(false)})}
 
 /* ===== bildiri kartı (yetkili, her girişte, program bitene kadar) ===== */
-function checkNotice(){if(!ME||isAdmin())return;const act=S.programs.filter(p=>!isPast(p));
+function checkNotice(){if(!ME||seeAll())return;const act=S.programs.filter(p=>!isPast(p));
   if(!act.some(p=>!NSEEN.has(p.id)))return;clearTimeout(nTimer);nTimer=setTimeout(showNotice,450)}
-function showNotice(){if(!ME||isAdmin())return;
+function showNotice(){if(!ME||seeAll())return;
   const act=S.programs.filter(p=>!isPast(p)).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9'));if(!act.length){hideNotice();return}
   const nw=act.filter(p=>!NSEEN.has(p.id)),one=act.length===1;
   $('#ntc').innerHTML=`<div class="nth"><div class="bell"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></div>
@@ -521,13 +523,13 @@ function showNotice(){if(!ME||isAdmin())return;
 function hideNotice(){clearTimeout(nTimer);$('#nt').hidden=true;if(ME&&$('#gate').classList.contains('out'))document.body.classList.remove('locked')}
 
 /* ===== çizim ===== */
-const tabsFor=()=>isAdmin()?['yok','prog','tes','yon']:['yok','benim','prog'];
+const tabsFor=()=>isAdmin()?['yok','prog','tes','yon']:isViewer()?['yok','prog','tes']:['yok','benim','prog'];
 const TABS={yok:['Yoklama','pin'],benim:['Teşkilatım','users'],prog:['Programlar','cal'],tes:['Teşkilatlar','org'],yon:['Yönetim','shield']};
 function navSetup(){const t=tabsFor(),n=$('#nav');n.style.setProperty('--n',t.length);
-  const b={prog:isAdmin()?alerts().filter(a=>a.st!=='bekliyor').length:S.programs.filter(p=>FRESH.has(p.id)&&!isPast(p)).length};
+  const b={prog:seeAll()?alerts().filter(a=>a.st!=='bekliyor').length:S.programs.filter(p=>FRESH.has(p.id)&&!isPast(p)).length};
   n.innerHTML=t.map(k=>`<button data-v="${k}"${k===view?' class="on"':''}>${IC[TABS[k][1]]}${TABS[k][0]}${b[k]?`<span class="bdg">${b[k]}</span>`:''}</button>`).join('')}
 function headerSetup(){const o=org(ME.orgId),r=roleOf(ME);
-  $('#hsub').textContent=r==='admin'?'Başkan paneli':r==='sinif'?`${o?o.name+' · ':''}${ME.sinif||1}. sınıf başkanı`:`${o?o.name+' · ':''}Bölüm başkanı`;
+  $('#hsub').textContent=r==='admin'?'Başkan paneli':r==='izle'?'Tüm teşkilat · görüntüleme':r==='sinif'?`${o?o.name+' · ':''}${ME.sinif||1}. sınıf başkanı`:`${o?o.name+' · ':''}Bölüm başkanı`;
   const o2=org(ME.orgId);
   $('#me').innerHTML=`${INST?'<button class="btn sm" data-a="install">Yükle</button>':''}<button class="mebtn" data-a="mtog" aria-label="Hesabım" aria-expanded="false">${FLAG}<span class="t"><b>${esc(dname(ME))}</b><small>${esc(utitle(ME.rankId?ME:(S.users.find(u=>u.id===ME.uid)||ME)))}</small></span></button>
    <div class="mmenu" id="mmenu" hidden><b>${esc(dname(ME))}</b><small>${esc(utitle(ME.rankId?ME:(S.users.find(u=>u.id===ME.uid)||ME)))}${o2?' · '+esc(o2.name):''}</small>${isIOS()&&!standalone()&&!INST?'<p class="org" style="margin:8px 0 0;font-size:13px">Yüklemek için Safari’de Paylaş → Ana Ekrana Ekle</p>':''}<button class="btn dng wide" data-a="logout">Çıkış yap</button></div>`}
@@ -544,7 +546,7 @@ function go(v,s=''){if(view==='prog'&&v!=='prog')FRESH.clear();view=v;sub=s;SF='
 
 /* ---- Yoklama (herkes) ---- */
 function urow(u,i){const on=present(u),o=org(u.orgId),r=roleOf(u);
-  const sub=isAdmin()?[utitle(u),r!=='admin'&&o?o.name:'',r==='sinif'?(u.sinif||1)+'. sınıf':''].filter(Boolean).join(' · '):roleOf(u)==='sinif'?(u.sinif||1)+'. sınıf başkanı':'Bölüm başkanı';
+  const sub=seeAll()?[utitle(u),r!=='admin'&&o?o.name:'',r==='sinif'?(u.sinif||1)+'. sınıf':''].filter(Boolean).join(' · '):roleOf(u)==='sinif'?(u.sinif||1)+'. sınıf başkanı':'Bölüm başkanı';
   const d=durum(u);
   return `<div class="urow" style="--i:${Math.min(i,14)}"><span class="sd${d?' on '+d:''}"></span><div class="mx"><b>${esc(dname(u))}</b><small>${esc(sub)}</small></div>
    <span class="ut">${on?`<b class="${d}">${DUR[d][0]}</b>`+esc(hhmm(u.durumAt||u.atSince)):u.atSince&&ymd(new Date(u.atSince))===TODAY()?'Çıktı '+esc(hhmm(u.atSince)):'—'}</span>${u.phone?`<a class="ib tel" href="tel:${esc(digits(u.phone))}" aria-label="Ara">${IC.tel}</a>`:''}</div>`}
@@ -574,13 +576,13 @@ function orgRows(){if(!S.orgs.length)return '<div class="empty">Henüz bölüm t
 
 /* ---- Teşkilatlar (başkan) ---- */
 function vTes(){if(sub&&org(sub))return orgView(sub);
-  return `<div class="bar"><h2>Teşkilatlar</h2><button class="btn pri" data-a="addOrg">${IC.plus}Yeni bölüm</button></div>
+  return `<div class="bar"><h2>Teşkilatlar</h2>${isAdmin()?`<button class="btn pri" data-a="addOrg">${IC.plus}Yeni bölüm</button>`:''}</div>
   <div class="tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card tile" style="--i:0"><b>${S.people.length}</b><span>Toplam teşkilatçı</span></div><div class="card tile" style="--i:1"><b>${S.orgs.length}</b><span>Bölüm</span></div><div class="card tile" style="--i:2"><b>${S.users.filter(u=>u.active&&roleOf(u)!=='admin').length}</b><span>Bölüm/sınıf başkanı</span></div></div>
   ${orgRows()}`}
 
 /* ---- Bölüm sayfası (ortak) ---- */
 function orgView(oid){
-  const o=org(oid);if(!o)return `<div class="empty" style="margin-top:20px">${isAdmin()?'Bölüm bulunamadı.':'Hesabına bir bölüm atanmamış. Başkanla görüş.'}</div>`;
+  const o=org(oid);if(!o)return `<div class="empty" style="margin-top:20px">${seeAll()?'Bölüm bulunamadı.':'Hesabına bir bölüm atanmamış. Başkanla görüş.'}</div>`;
   const all=S.people.filter(p=>p.orgId===oid),q=low(Q),qd=digits(Q),ed=canEdit(oid);
   const cnt=s=>all.filter(p=>(p.sinif||1)===s).length;
   const match=p=>!q||low(p.name).includes(q)||(qd&&digits(p.phone).includes(qd));
@@ -592,12 +594,12 @@ function orgView(oid){
     return `<section class="sec"><div class="sech"><h3>${s}. Sınıf</h3><span class="org">${cnt(s)} teşkilatçı</span>${ed?`<button class="btn sm" data-a="addP" data-org="${esc(oid)}" data-s="${s}">${IC.plus}Ekle</button>`:''}</div>
       ${head}${list.map((p,i)=>mrow(p,i+1)).join('')||(Q?'':'<div class="empty" style="padding:14px">Bu sınıfta teşkilatçı yok.</div>')}</section>`}).join('');
   const bb=bbs(oid);
-  return `${isAdmin()?`<button class="back" data-a="go" data-v="tes">${IC.back}Teşkilatlar</button>`:''}
+  return `${seeAll()?`<button class="back" data-a="go" data-v="tes">${IC.back}Teşkilatlar</button>`:''}
   <div class="oh"><div><h2>${esc(o.name)}${isAdmin()?` <button class="ib" data-a="editOrg" data-id="${esc(oid)}" aria-label="Bölümü düzenle" style="display:inline-grid;vertical-align:middle;width:36px;height:36px">${IC.edit}</button>`:''}</h2>
    <div class="org">Bölüm başkanı: ${bb.length?bb.map(u=>`<b style="color:var(--ink)">${esc(dname(u))}</b>${seePres(u)?` <span class="sd${present(u)?' on':''}"></span>`:''}`).join(', '):'yok'}</div></div><div class="big"><b>${all.length}</b><span>toplam<br>teşkilatçı</span></div></div>
   <div class="seg" style="--c:5">${[['all','Tümü',all.length],...SINIF.map(s=>[String(s),s+'. Sınıf',cnt(s)])].map(([v,l,n],i)=>`<button class="chip${String(SF)===v?' on':''}" style="--i:${i}" data-a="sf" data-v="${v}"><b>${l}</b><small>${n} kişi</small></button>`).join('')}</div>
   <input class="inp" id="q" type="search" placeholder="İsim veya numara ara" value="${esc(Q)}" aria-label="Ara" style="margin-bottom:12px">
-  ${!ed&&!isAdmin()?'<p class="lead" style="margin:0 0 12px">Teşkilatçı ekleme ve çıkarma bölüm başkanındadır.</p>':''}
+  ${!ed&&!isAdmin()?`<p class="lead" style="margin:0 0 12px">${isViewer()?'Görüntüleme yetkin var; ekleme ve çıkarma bölüm başkanındadır.':'Teşkilatçı ekleme ve çıkarma bölüm başkanındadır.'}</p>`:''}
   ${secs}`;
 }
 function mrow(p,i){const r=rank(p.rankId);
@@ -609,19 +611,19 @@ function mrow(p,i){const r=rank(p.rankId);
 function vProg(){
   const L=S.programs.slice(),up=L.filter(p=>!isPast(p)).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')),pa=L.filter(isPast).sort((a,b)=>b.date.localeCompare(a.date));
   return `<div class="bar"><h2>Programlar</h2>${isAdmin()?`<button class="btn pri" data-a="addProg">${IC.plus}Yeni program</button>`:''}</div>
-  ${isAdmin()?progAlerts():''}
+  ${seeAll()?progAlerts():''}
   ${up.length?`<div class="grid">${up.map((p,i)=>pcard(p,i)).join('')}</div>`:'<div class="empty">Yaklaşan program yok.</div>'}
   ${pa.length?`<details class="past"><summary>Geçmiş programlar (${pa.length})</summary><div class="grid">${pa.map((p,i)=>pcard(p,i)).join('')}</div></details>`:''}`}
 function progAlerts(){const al=alerts(),bad=al.filter(a=>a.st!=='bekliyor');const canN='Notification' in window&&Notification.permission==='default';
   return `<p class="lead">Eklediğin program bölüm ve sınıf başkanlarının ekranına anında düşer.${canN?' <button class="btn sm" data-a="nperm" style="margin-left:6px">Telefona bildirim al</button>':''}</p>
   ${bad.map((a,i)=>`<button class="alert" style="--i:${i}" data-a="pdet" data-id="${esc(a.p.id)}">${IC.warn}<div><b>${esc(org(a.oid).name)} · ${a.n}/${a.q}</b><small>${esc(a.p.title)} · ${a.st==='gecikti'?'Süre doldu, eksik':'Eksik giriş yapıldı'}${a.a&&a.a.updatedBy?' · '+esc(a.a.updatedBy):''}</small></div></button>`).join('')}`}
-function pcard(p,i){const d=dpart(p.date),fresh=FRESH.has(p.id)&&!isAdmin();
+function pcard(p,i){const d=dpart(p.date),fresh=FRESH.has(p.id)&&!seeAll();
   const meta=[d?d.wd:'',p.time,p.place].filter(Boolean).map(esc).join(' · ');
   let body='';
-  if(isAdmin()){const ks=Object.keys(p.quotas||{}).filter(org);const tq=ks.reduce((s,k)=>s+pst(p,k).q,0),tn=ks.reduce((s,k)=>s+Math.min(pst(p,k).n,pst(p,k).q),0);
+  if(seeAll()){const ks=Object.keys(p.quotas||{}).filter(org);const tq=ks.reduce((s,k)=>s+pst(p,k).q,0),tn=ks.reduce((s,k)=>s+Math.min(pst(p,k).n,pst(p,k).q),0);
     body=`<div class="org" style="margin:-4px 0 6px">Toplam ${tn}/${tq} teşkilatçı · ${esc(left(p))}</div>${ks.map(k=>{const s=pst(p,k),[c,l]=STL[s.st];
       return `<div class="qrow"><span class="nm">${esc(org(k).name)}</span><span class="ep ${c}">${s.n}/${s.q} · ${l}</span><div class="meter"><i class="${c}" style="width:${s.q?Math.min(100,s.n/s.q*100):0}%"></i></div></div>`}).join('')||'<div class="org">Bölümlere kişi sayısı verilmedi.</div>'}
-    <div class="acts"><button class="btn sm" data-a="editProg" data-id="${esc(p.id)}">Düzenle</button><button class="btn sm pri" data-a="pdet" data-id="${esc(p.id)}">Detay</button></div>`}
+    <div class="acts">${isAdmin()?`<button class="btn sm" data-a="editProg" data-id="${esc(p.id)}">Düzenle</button>`:''}<button class="btn sm pri" data-a="pdet" data-id="${esc(p.id)}">Detay</button></div>`}
   else{const s=pst(p,ME.orgId);
     if(!s.q)body='<div class="org">Bölümünden kişi istenmedi.</div>';
     else{const [c,l]=STL[s.st],need=s.q-s.n;
@@ -737,9 +739,9 @@ function progDetail(p){const ks=Object.keys(p.quotas||{}).filter(org),d=dpart(p.
   openSheet(`<h2>${esc(p.title)}</h2><p class="sub">${d?esc(d.full+' '+d.wd):''}${p.time?' · '+esc(p.time):''}${p.place?' · '+esc(p.place):''} · ${esc(left(p))}</p>
   ${ks.map(k=>{const s=pst(p,k),[c,l]=STL[s.st];return `<div class="box" style="padding:12px 14px;margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="flex:1">${esc(org(k).name)}</b><span class="ep ${c}">${s.n}/${s.q} · ${l}</span></div>
    ${s.ids.length?`<div class="names">${s.ids.map(id=>`<span>${esc(person(id).name)}</span>`).join('')}</div>`:''}
-   <div class="acts" style="margin-top:8px">${s.a&&s.a.updatedBy?`<span class="org l">${esc(s.a.updatedBy)} · ${esc(new Date(s.a.updatedAt).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'}))}</span>`:''}<button class="btn sm" data-a="pick" data-id="${esc(p.id)}" data-org="${esc(k)}">Seçimi düzenle</button></div></div>`}).join('')||'<div class="empty">Bölümlere kişi sayısı verilmedi.</div>'}
+   <div class="acts" style="margin-top:8px">${s.a&&s.a.updatedBy?`<span class="org l">${esc(s.a.updatedBy)} · ${esc(new Date(s.a.updatedAt).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'}))}</span>`:''}${isAdmin()?`<button class="btn sm" data-a="pick" data-id="${esc(p.id)}" data-org="${esc(k)}">Seçimi düzenle</button>`:''}</div></div>`}).join('')||'<div class="empty">Bölümlere kişi sayısı verilmedi.</div>'}
   ${p.note?`<div class="note">${esc(p.note)}</div>`:''}
-  <div class="acts"><button class="btn" data-a="close">Kapat</button><button class="btn pri" data-a="editProg" data-id="${esc(p.id)}">Düzenle</button></div>`)}
+  <div class="acts"><button class="btn" data-a="close">Kapat</button>${isAdmin()?`<button class="btn pri" data-a="editProg" data-id="${esc(p.id)}">Düzenle</button>`:''}</div>`)}
 let PK=null;
 function picker(p,oid,keep){const s=pst(p,oid);PK={p,oid,q:s.q,sel:new Set(keep||s.ids),Q:''};drawPick()}
 function drawPick(){const {p,oid,q,sel}=PK,o=org(oid),n=sel.size,full=n>=q,need=q-n,qq=low(PK.Q);
@@ -764,17 +766,17 @@ function userForm(u,pre={}){const isNew=!u;u=u||{username:'',name:'',phone:'',ro
    <label class="f"><span>Telefon</span><input class="inp" name="phone" type="tel" inputmode="tel" value="${esc(u.phone||'')}" placeholder="05xx xxx xx xx"></label>
    ${isNew?`<label class="f"><span>Kullanıcı adı</span><input class="inp" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="İstediğin kullanıcı adı"></label>`:''}
    ${isNew||B.canSetPw?`<div class="f"><span>${isNew?'Şifre':'Yeni şifre (boş bırakırsan değişmez)'}</span><div style="display:flex;gap:8px"><input class="inp" name="pw" autocomplete="new-password" spellcheck="false" placeholder="İstediğin şifre"><button type="button" class="btn" data-a="genpw">Üret</button></div></div>`:''}
-   ${self?'':`<div class="f"><span>Görev</span>${opts('role',r,[['admin','Başkan'],['bolum','Bölüm başkanı'],['sinif','Sınıf başkanı']])}</div>`}
+   ${self?'':`<div class="f"><span>Görev</span>${opts('role',r,[['admin','Başkan'],['izle','Fakülte İkinci Başkan Yardımcısı'],['bolum','Bölüm başkanı'],['sinif','Sınıf başkanı']])}</div>`}
    <div class="f"><span>Mevki</span>${opts('rankId',u.rankId||(isNew?(ranks()[ranks().length-1]||{}).id:'')||'',ranks().map(x=>[x.id,x.name]))}</div>
-   <div class="f" id="orgSel"${r==='admin'?' hidden':''}><span>Bölüm</span>${opts('orgId',u.orgId||'',orgs().map(o=>[o.id,o.name]))}${S.orgs.length?'':'<div class="org">Önce Teşkilatlar sekmesinden bölüm ekle.</div>'}</div>
+   <div class="f" id="orgSel"${r==='admin'||r==='izle'?' hidden':''}><span>Bölüm</span>${opts('orgId',u.orgId||'',orgs().map(o=>[o.id,o.name]))}${S.orgs.length?'':'<div class="org">Önce Teşkilatlar sekmesinden bölüm ekle.</div>'}</div>
    <div class="f" id="sinSel"${r==='sinif'?'':' hidden'}><span>Sınıf</span>${opts('sinif',u.sinif||1,SINIF.map(x=>[x,x+'. Sınıf']))}</div>
    ${self?'':`<div class="f"><span>Durum</span>${opts('active',u.active?'1':'0',[['1','Aktif'],['0','Pasif (giriş yapamaz)']])}</div>`}
    <p class="err"></p>
    <div class="acts">${isNew||self?'':'<button type="button" class="btn dng l" data-a="delU">Sil</button>'}<button type="button" class="btn" data-a="close">Vazgeç</button><button type="button" class="btn pri sv">Kaydet</button></div></form>`);
   $('#uf').dataset.id=u.id||'';
   wire('#uf',async f=>{const d=Object.fromEntries(new FormData(f));const er=m=>f.querySelector('.err').textContent=m;
-    const role=self?u.role:d.role,active=self?true:d.active==='1',orgId=role==='admin'?'':d.orgId,sinif=role==='sinif'?(+d.sinif||1):0;
-    if(role!=='admin'&&!orgId)return er('Bölüm seç');
+    const role=self?u.role:d.role,active=self?true:d.active==='1',orgId=role==='admin'||role==='izle'?'':d.orgId,sinif=role==='sinif'?(+d.sinif||1):0;
+    if(role!=='admin'&&role!=='izle'&&!orgId)return er('Bölüm seç');
     if(role==='sinif'&&active&&sbs(orgId,sinif).filter(x=>x.id!==u.id).length>=MAXSB)return er(`${org(orgId).name} ${sinif}. sınıfta zaten ${MAXSB} sınıf başkanı var`);
     if(!isNew&&u.role==='admin'&&(role!=='admin'||!active)&&S.users.filter(x=>x.role==='admin'&&x.active).length<2)return er('En az bir aktif başkan hesabı kalmalı');
     const data={name:uName(d.name),phone:(d.phone||'').trim(),role,orgId,sinif,active,rankId:d.rankId||''};
@@ -810,7 +812,7 @@ document.addEventListener('click',e=>{
   case 'nperm':try{Notification.requestPermission().then(()=>render(false))}catch(_){}break;
   case 'cp':copy(b.dataset.v);break;
   case 'opt':{const box=b.closest('.chips');box.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));const inp=box.parentElement.querySelector(`input[name="${box.dataset.name}"]`);inp.value=b.dataset.v;
-    if(box.dataset.name==='role'){const os=$('#orgSel'),ss=$('#sinSel');if(os)os.hidden=b.dataset.v==='admin';if(ss)ss.hidden=b.dataset.v!=='sinif'}break}
+    if(box.dataset.name==='role'){const os=$('#orgSel'),ss=$('#sinSel');if(os)os.hidden=b.dataset.v==='admin'||b.dataset.v==='izle';if(ss)ss.hidden=b.dataset.v!=='sinif'}break}
   case 'addP':personForm(null,{org:b.dataset.org,s:b.dataset.s});break;
   case 'editP':personForm(P());break;
   case 'pmenu':pmenu(P());break;
