@@ -497,6 +497,7 @@ function onData(col){
     const nw=al.filter((a,i)=>!done.includes(keys[i]));
     if(nw.length&&alReady){nw.forEach(a=>notify(a.st==='gecikti'?'Süre doldu, eksik giriş':'Eksik giriş',`${org(a.oid).name} · ${a.p.title} · ${a.n}/${a.q}`))}
     lsSet(key,[...new Set([...done,...keys])].slice(-300));if(S.programs.length&&S.assigns!==undefined)alReady=true}
+  if(isAdmin()&&S.ranks.length){const me=S.users.find(u=>u.id===ME.uid);if(me&&!me.rankId&&!ME._rk){ME._rk=1;B.upd('users',ME.uid,{rankId:ranks()[0].id})}}
   checkNotice();schedule()}
 let raf=0;function schedule(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;render(false)})}
 
@@ -541,7 +542,8 @@ function go(v,s=''){if(view==='prog'&&v!=='prog')FRESH.clear();view=v;sub=s;SF='
 
 /* ---- Yoklama (herkes) ---- */
 function urow(u,i){const on=present(u),o=org(u.orgId),r=roleOf(u);
-  const sub=isAdmin()?[rname(u),r!=='admin'&&o?o.name:'',r==='sinif'?(u.sinif||1)+'. sınıf':''].filter(Boolean).join(' · '):roleOf(u)==='sinif'?(u.sinif||1)+'. sınıf başkanı':'Bölüm başkanı';
+  const rk=u.rankId&&S.ranks.some(x=>x.id===u.rankId)?rank(u.rankId).name:'';
+  const sub=isAdmin()?[rname(u),rk,r!=='admin'&&o?o.name:'',r==='sinif'?(u.sinif||1)+'. sınıf':''].filter(Boolean).join(' · '):roleOf(u)==='sinif'?(u.sinif||1)+'. sınıf başkanı':'Bölüm başkanı';
   const d=durum(u);
   return `<div class="urow" style="--i:${Math.min(i,14)}"><span class="sd${d?' on '+d:''}"></span><div class="mx"><b>${esc(dname(u))}</b><small>${esc(sub)}</small></div>
    <span class="ut">${on?`<b class="${d}">${DUR[d][0]}</b>`+esc(hhmm(u.durumAt||u.atSince)):u.atSince&&ymd(new Date(u.atSince))===TODAY()?'Çıktı '+esc(hhmm(u.atSince)):'—'}</span>${u.phone?`<a class="ib tel" href="tel:${esc(digits(u.phone))}" aria-label="Ara">${IC.tel}</a>`:''}</div>`}
@@ -640,11 +642,11 @@ function vYon(){
       return `<article class="card" style="--i:${i};display:flex;gap:12px;align-items:center" data-a="editU" data-id="${esc(u.id)}" role="button" tabindex="0"><div class="av" style="border-color:${present(u)?'var(--grn)':r==='admin'?'#fff':'#6e6e75'}">${esc(ini(dname(u)))}</div>
       <div style="flex:1"><b style="font-size:18px">${esc(dname(u))}</b>${u.id===ME.uid?' <small class="org">(sen)</small>':''}
       <div class="org">${esc(u.username)}${r==='admin'?'':' · '+(o?esc(o.name):'<span style="color:var(--red)">Bölüm yok</span>')}${r==='sinif'?' · '+(u.sinif||1)+'. sınıf':''}</div>
-      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><span class="ep ${r==='admin'?'adm':''}">${esc(rname(u))}</span>${u.active?'':'<span class="ep no">Pasif</span>'}${present(u)?'<span class="ep ok">Okulda</span>':''}</div></div>${IC.edit.replace('<svg','<svg width="18" height="18" style="color:var(--mut);flex:none"')}</article>`}).join('')}</div>`}
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><span class="ep ${r==='admin'?'adm':''}">${esc(rname(u))}</span>${u.rankId&&S.ranks.some(x=>x.id===u.rankId)?`<span class="ep" style="color:${esc(rank(u.rankId).color)}">${esc(rank(u.rankId).name)}</span>`:''}${u.active?'':'<span class="ep no">Pasif</span>'}${present(u)?'<span class="ep ok">Okulda</span>':''}</div></div>${IC.edit.replace('<svg','<svg width="18" height="18" style="color:var(--mut);flex:none"')}</article>`}).join('')}</div>`}
   else if(YS==='mev'){const R=ranks();
     c=`<div class="bar" style="margin-top:6px"><p class="lead" style="margin:0;flex:1">Yukarıdan aşağıya kıdem sırası. Yetkililerin eklediği kişiler en alttaki mevkiden başlar.</p><button class="btn pri" data-a="addR">${IC.plus}Yeni mevki</button></div>
     ${R.map((r,i)=>`<div class="rl" style="--i:${i}"><input type="color" value="${esc(r.color)}" data-c="rCol" data-id="${esc(r.id)}" aria-label="Renk"><input class="inp" value="${esc(r.name)}" data-c="rName" data-id="${esc(r.id)}" aria-label="Mevki adı">
-      <span class="cnt">${S.people.filter(p=>rank(p.rankId).id===r.id).length} kişi</span>
+      <span class="cnt">${S.people.filter(p=>rank(p.rankId).id===r.id).length} teşkilatçı · ${S.users.filter(u=>u.rankId===r.id).length} yetkili</span>
       <div class="mv"><button class="ib" data-a="rMv" data-d="-1" data-id="${esc(r.id)}" aria-label="Yukarı"${i?'':' disabled style="opacity:.3"'}>${IC.up}</button><button class="ib" data-a="rMv" data-d="1" data-id="${esc(r.id)}" aria-label="Aşağı"${i<R.length-1?'':' disabled style="opacity:.3"'}>${IC.dn}</button><button class="ib" data-a="rDel" data-id="${esc(r.id)}" aria-label="Sil" style="color:var(--red)">✕</button></div></div>`).join('')}`}
   else{const fb=B.mode==='fb';
     c=`<div class="box" style="--i:0;margin-top:6px"><h3>Sunucu</h3><p><span class="mode"><span class="dot${fb?' on':''}"></span>${fb?'Firebase bağlı — herkes kendi cihazından girer, değişiklikler anında herkese düşer.':'Yerel mod — veriler sadece bu cihazda. Firebase bağlanınca tüm yetkililer kendi telefonundan girer.'}</span></p></div>
@@ -762,6 +764,7 @@ function userForm(u,pre={}){const isNew=!u;u=u||{username:'',name:'',phone:'',ro
    ${isNew?`<label class="f"><span>Kullanıcı adı</span><input class="inp" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="İstediğin kullanıcı adı"></label>`:''}
    ${isNew||B.canSetPw?`<div class="f"><span>${isNew?'Şifre':'Yeni şifre (boş bırakırsan değişmez)'}</span><div style="display:flex;gap:8px"><input class="inp" name="pw" autocomplete="new-password" spellcheck="false" placeholder="İstediğin şifre"><button type="button" class="btn" data-a="genpw">Üret</button></div></div>`:''}
    ${self?'':`<div class="f"><span>Görev</span>${opts('role',r,[['admin','Başkan'],['bolum','Bölüm başkanı'],['sinif','Sınıf başkanı']])}</div>`}
+   <div class="f"><span>Mevki</span>${opts('rankId',u.rankId||(isNew?(ranks()[ranks().length-1]||{}).id:'')||'',ranks().map(x=>[x.id,x.name]))}</div>
    <div class="f" id="orgSel"${r==='admin'?' hidden':''}><span>Bölüm</span>${opts('orgId',u.orgId||'',orgs().map(o=>[o.id,o.name]))}${S.orgs.length?'':'<div class="org">Önce Teşkilatlar sekmesinden bölüm ekle.</div>'}</div>
    <div class="f" id="sinSel"${r==='sinif'?'':' hidden'}><span>Sınıf</span>${opts('sinif',u.sinif||1,SINIF.map(x=>[x,x+'. Sınıf']))}</div>
    ${self?'':`<div class="f"><span>Durum</span>${opts('active',u.active?'1':'0',[['1','Aktif'],['0','Pasif (giriş yapamaz)']])}</div>`}
@@ -773,7 +776,7 @@ function userForm(u,pre={}){const isNew=!u;u=u||{username:'',name:'',phone:'',ro
     if(role!=='admin'&&!orgId)return er('Bölüm seç');
     if(role==='sinif'&&active&&sbs(orgId,sinif).filter(x=>x.id!==u.id).length>=MAXSB)return er(`${org(orgId).name} ${sinif}. sınıfta zaten ${MAXSB} sınıf başkanı var`);
     if(!isNew&&u.role==='admin'&&(role!=='admin'||!active)&&S.users.filter(x=>x.role==='admin'&&x.active).length<2)return er('En az bir aktif başkan hesabı kalmalı');
-    const data={name:uName(d.name),phone:(d.phone||'').trim(),role,orgId,sinif,active};
+    const data={name:uName(d.name),phone:(d.phone||'').trim(),role,orgId,sinif,active,rankId:d.rankId||''};
     if(isNew){const un=uName(d.username);if(!un)return er('Kullanıcı adı yaz');if(!d.pw)return er('Şifre yaz');
       try{await B.createUser(un,d.pw,data)}catch(e){return er(e.message==='taken'?'Bu kullanıcı adı zaten kullanılıyor':'Hesap oluşturulamadı')}
       closeSheet();openSheet(`<h2>Hesap oluşturuldu</h2><p class="sub">${esc(data.name||un)} · ${esc(ROLE[role])}. Bu bilgileri kendisine ilet.</p><div class="box"><p style="margin:0;color:var(--ink);font-size:17px">Kullanıcı adı: <b>${esc(un)}</b><br>Şifre: <b>${esc(d.pw)}</b></p></div>
@@ -835,8 +838,8 @@ document.addEventListener('click',e=>{
   case 'delU':{const u=S.users.find(x=>x.id===$('#uf').dataset.id);ask('Hesabı sil',`"${dname(u)}" artık giriş yapamaz.${B.mode==='fb'?' Bu kullanıcı adı tekrar kullanılamaz; geçici kapatmak için Pasif yap.':''}`,()=>{B.del('users',u.id);toast('Hesap silindi')});break}
   case 'addR':{const R=ranks();B.add('ranks',{name:'Yeni mevki',color:'#bdbdc2',order:R.length?(R[R.length-1].order??R.length)+1:0});break}
   case 'rMv':{const R=ranks(),i=R.findIndex(r=>r.id===id),j=i+ +b.dataset.d;if(R[j]){R.forEach((r,k)=>{const want=k===i?j:k===j?i:k;if((r.order??-1)!==want)B.upd('ranks',r.id,{order:want})})}break}
-  case 'rDel':{const R=ranks();if(R.length<2){toast('En az bir mevki kalmalı');break}const i=R.findIndex(r=>r.id===id),r=R[i],fb=R[i+1]||R[i-1],c=S.people.filter(p=>rank(p.rankId).id===r.id);
-    ask('Mevkiyi sil',`"${r.name}" silinecek.${c.length?` ${c.length} kişi "${fb.name}" mevkiine aktarılır.`:''}`,()=>{c.forEach(p=>B.upd('people',p.id,{rankId:fb.id}));B.del('ranks',r.id);toast('Mevki silindi')});break}
+  case 'rDel':{const R=ranks();if(R.length<2){toast('En az bir mevki kalmalı');break}const i=R.findIndex(r=>r.id===id),r=R[i],fb=R[i+1]||R[i-1],c=S.people.filter(p=>rank(p.rankId).id===r.id),cu=S.users.filter(u=>u.rankId===r.id);
+    ask('Mevkiyi sil',`"${r.name}" silinecek.${c.length+cu.length?` ${c.length+cu.length} kişi "${fb.name}" mevkiine aktarılır.`:''}`,()=>{c.forEach(p=>B.upd('people',p.id,{rankId:fb.id}));cu.forEach(u=>B.upd('users',u.id,{rankId:fb.id}));B.del('ranks',r.id);toast('Mevki silindi')});break}
   case 'bkCopy':copy(JSON.stringify({v:2,orgs:S.orgs,people:S.people,ranks:S.ranks,programs:S.programs,assigns:S.assigns}));break;
   case 'bkLoad':{let d;try{d=JSON.parse($('#bk').value);if(!Array.isArray(d.people))throw 0}catch(_){toast('Yedek verisi geçersiz');break}
     ask('Yedeği yükle',`${(d.orgs||[]).length} bölüm, ${d.people.length} teşkilatçı, ${(d.programs||[]).length} program eklenecek. Aynı kayıtlar güncellenir.`,()=>{
@@ -879,8 +882,11 @@ async function enter(){
 async function doLogout(){document.body.classList.add('leaving');$('#mmenu')&&($('#mmenu').hidden=true);await new Promise(r=>setTimeout(r,320));hideNotice();$('#toast').classList.remove('on');try{await B.logout()}catch(e){}ME=null;for(const k in S)S[k]=[];$('#main').innerHTML='';closeSheet();SETUP=await B.needsSetup().catch(()=>false);showGate()}
 async function seed(){
   const have=B.mode==='local'?{r:Local.d.ranks.length,o:Local.d.orgs.length}:{r:0,o:0};
-  if(!have.r)DEF_RANKS.forEach(([name,color],i)=>B.add('ranks',{name,color,order:i}));
+  let top='';
+  if(!have.r)DEF_RANKS.forEach(([name,color],i)=>{const id=B.add('ranks',{name,color,order:i});if(i===0)top=id});
+  else top=(Local.d.ranks.slice().sort((a,b)=>(a.order??0)-(b.order??0))[0]||{}).id||'';
   if(!have.o)BOLUM.forEach((name,i)=>B.add('orgs',{name,note:'',heads:{},order:i,createdAt:Date.now()}));
+  return top;
 }
 $('#geye').onclick=()=>{const i=$('#gp'),on=i.type==='password';i.type=on?'text':'password';$('#gp2').type=i.type;$('#geye').setAttribute('aria-label',on?'Şifreyi gizle':'Şifreyi göster')};
 $('#ginst').onclick=()=>{if(INST){INST.prompt();INST.userChoice.finally(()=>{INST=null;$('#ginst').hidden=true})}};
@@ -892,7 +898,7 @@ wire('#gform',async()=>{
     if(!pw)return err('Şifre yaz');
     if(pw!==$('#gp2').value)return err('Şifreler eşleşmiyor');
     try{ME=await B.setup(un,pw)}catch(e){return err(e.message==='taken'?'Bu kullanıcı adı zaten var':e.message==='ag'?'İnternet bağlantısı yok':'Hesap oluşturulamadı: '+e.message)}
-    SETUP=false;await seed();return enter()}
+    SETUP=false;const top=await seed();if(top){B.upd('users',ME.uid,{rankId:top});ME.rankId=top}return enter()}
   const l=Math.ceil((lockT-Date.now())/1000);if(l>0)return err(`Çok fazla hatalı deneme. ${l} sn bekle`);
   if(!un||!pw)return err('Kullanıcı adı ve şifre gir');
   try{ME=await B.login(un,pw,$('#grem').checked)}catch(e){
