@@ -529,7 +529,7 @@ function navSetup(){const t=tabsFor(),n=$('#nav');n.style.setProperty('--n',t.le
   const b={prog:seeAll()?alerts().filter(a=>a.st!=='bekliyor').length:S.programs.filter(p=>FRESH.has(p.id)&&!isPast(p)).length};
   n.innerHTML=t.map(k=>`<button data-v="${k}"${k===view?' class="on"':''}>${IC[TABS[k][1]]}${TABS[k][0]}${b[k]?`<span class="bdg">${b[k]}</span>`:''}</button>`).join('')}
 function headerSetup(){const o=org(ME.orgId),r=roleOf(ME);
-  $('#hsub').textContent=r==='admin'?'Başkan paneli':r==='izle'?'Tüm teşkilat · görüntüleme':r==='sinif'?`${o?o.name+' · ':''}${ME.sinif||1}. sınıf başkanı`:`${o?o.name+' · ':''}Bölüm başkanı`;
+  $('#hsub').textContent=r==='admin'?'Başkan paneli':r==='izle'?`${o?o.name+' · ':''}Tüm teşkilat · görüntüleme`:r==='sinif'?`${o?o.name+' · ':''}${ME.sinif||1}. sınıf başkanı`:`${o?o.name+' · ':''}Bölüm başkanı`;
   const o2=org(ME.orgId);
   $('#me').innerHTML=`${INST?'<button class="btn sm" data-a="install">Yükle</button>':''}<button class="mebtn" data-a="mtog" aria-label="Hesabım" aria-expanded="false">${FLAG}<span class="t"><b>${esc(dname(ME))}</b><small>${esc(utitle(ME.rankId?ME:(S.users.find(u=>u.id===ME.uid)||ME)))}</small></span></button>
    <div class="mmenu" id="mmenu" hidden><b>${esc(dname(ME))}</b><small>${esc(utitle(ME.rankId?ME:(S.users.find(u=>u.id===ME.uid)||ME)))}${o2?' · '+esc(o2.name):''}</small>${isIOS()&&!standalone()&&!INST?'<p class="org" style="margin:8px 0 0;font-size:13px">Yüklemek için Safari’de Paylaş → Ana Ekrana Ekle</p>':''}<button class="btn dng wide" data-a="logout">Çıkış yap</button></div>`}
@@ -768,14 +768,14 @@ function userForm(u,pre={}){const isNew=!u;u=u||{username:'',name:'',phone:'',ro
    ${isNew||B.canSetPw?`<div class="f"><span>${isNew?'Şifre':'Yeni şifre (boş bırakırsan değişmez)'}</span><div style="display:flex;gap:8px"><input class="inp" name="pw" autocomplete="new-password" spellcheck="false" placeholder="İstediğin şifre"><button type="button" class="btn" data-a="genpw">Üret</button></div></div>`:''}
    ${self?'':`<div class="f"><span>Görev</span>${opts('role',r,[['admin','Başkan'],['izle','Fakülte İkinci Başkan Yardımcısı'],['bolum','Bölüm başkanı'],['sinif','Sınıf başkanı']])}</div>`}
    <div class="f"><span>Mevki</span>${opts('rankId',u.rankId||(isNew?(ranks()[ranks().length-1]||{}).id:'')||'',ranks().map(x=>[x.id,x.name]))}</div>
-   <div class="f" id="orgSel"${r==='admin'||r==='izle'?' hidden':''}><span>Bölüm</span>${opts('orgId',u.orgId||'',orgs().map(o=>[o.id,o.name]))}${S.orgs.length?'':'<div class="org">Önce Teşkilatlar sekmesinden bölüm ekle.</div>'}</div>
+   <div class="f" id="orgSel"${r==='admin'?' hidden':''}><span>Bölüm</span>${opts('orgId',u.orgId||'',orgs().map(o=>[o.id,o.name]))}${S.orgs.length?'':'<div class="org">Önce Teşkilatlar sekmesinden bölüm ekle.</div>'}</div>
    <div class="f" id="sinSel"${r==='sinif'?'':' hidden'}><span>Sınıf</span>${opts('sinif',u.sinif||1,SINIF.map(x=>[x,x+'. Sınıf']))}</div>
    ${self?'':`<div class="f"><span>Durum</span>${opts('active',u.active?'1':'0',[['1','Aktif'],['0','Pasif (giriş yapamaz)']])}</div>`}
    <p class="err"></p>
    <div class="acts">${isNew||self?'':'<button type="button" class="btn dng l" data-a="delU">Sil</button>'}<button type="button" class="btn" data-a="close">Vazgeç</button><button type="button" class="btn pri sv">Kaydet</button></div></form>`);
   $('#uf').dataset.id=u.id||'';
   wire('#uf',async f=>{const d=Object.fromEntries(new FormData(f));const er=m=>f.querySelector('.err').textContent=m;
-    const role=self?u.role:d.role,active=self?true:d.active==='1',orgId=role==='admin'||role==='izle'?'':d.orgId,sinif=role==='sinif'?(+d.sinif||1):0;
+    const role=self?u.role:d.role,active=self?true:d.active==='1',orgId=role==='admin'?'':d.orgId,sinif=role==='sinif'?(+d.sinif||1):0;
     if(role!=='admin'&&role!=='izle'&&!orgId)return er('Bölüm seç');
     if(role==='sinif'&&active&&sbs(orgId,sinif).filter(x=>x.id!==u.id).length>=MAXSB)return er(`${org(orgId).name} ${sinif}. sınıfta zaten ${MAXSB} sınıf başkanı var`);
     if(!isNew&&u.role==='admin'&&(role!=='admin'||!active)&&S.users.filter(x=>x.role==='admin'&&x.active).length<2)return er('En az bir aktif başkan hesabı kalmalı');
@@ -812,7 +812,7 @@ document.addEventListener('click',e=>{
   case 'nperm':try{Notification.requestPermission().then(()=>render(false))}catch(_){}break;
   case 'cp':copy(b.dataset.v);break;
   case 'opt':{const box=b.closest('.chips');box.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));const inp=box.parentElement.querySelector(`input[name="${box.dataset.name}"]`);inp.value=b.dataset.v;
-    if(box.dataset.name==='role'){const os=$('#orgSel'),ss=$('#sinSel');if(os)os.hidden=b.dataset.v==='admin'||b.dataset.v==='izle';if(ss)ss.hidden=b.dataset.v!=='sinif'}break}
+    if(box.dataset.name==='role'){const os=$('#orgSel'),ss=$('#sinSel');if(os)os.hidden=b.dataset.v==='admin';if(ss)ss.hidden=b.dataset.v!=='sinif'}break}
   case 'addP':personForm(null,{org:b.dataset.org,s:b.dataset.s});break;
   case 'editP':personForm(P());break;
   case 'pmenu':pmenu(P());break;
