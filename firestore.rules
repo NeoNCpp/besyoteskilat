@@ -32,6 +32,11 @@ service cloud.firestore {
       allow delete: if admin();
     }
 
+    match /pending/{uid} {
+      allow read, delete: if admin();
+      allow create, update: if signed() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['username', 'at']);
+    }
+
     match /yoklama/{id} {
       allow read: if admin();
       allow create: if active() && request.resource.data.uid == request.auth.uid;

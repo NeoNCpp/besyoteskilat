@@ -359,7 +359,7 @@ const IC={
 
 /* ===== durum ===== */
 const COLS=['orgs','people','ranks','programs','assigns'];
-const S={orgs:[],people:[],ranks:[],programs:[],assigns:[],users:[],yoklama:[]};
+const S={orgs:[],people:[],ranks:[],programs:[],assigns:[],users:[],yoklama:[],pending:[]};
 let NSEEN=new Set(),nTimer=0,alReady=false,ME=null,B=null,SETUP=false,view='',sub='',SF='all',Q='',YS='hes',undoFn=null,tt,INST=null,fails=0,lockT=0,FRESH=new Set(),firstProg=true;
 
 /* ===== yardımcılar ===== */
@@ -414,32 +414,37 @@ const FB={
   mode:'fb',uns:[],canSetPw:false,
   async init(){for(const m of ['app','auth','firestore'])await loadScript(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-${m}-compat.js`);
     this.app=firebase.initializeApp(FIREBASE_CONFIG);this.auth=firebase.auth();this.fs=firebase.firestore();
+    try{this.fs.settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(e){}
     try{await this.fs.enablePersistence({synchronizeTabs:true})}catch(e){}
     this.user=await new Promise(r=>{const u=this.auth.onAuthStateChanged(x=>{u();r(x)})})},
   async email(u){return 'u'+(await hash(uKey(u),'gbt-kullanici')).slice(0,40)+'@'+DOMAIN},
   pw(p){return 'gbt-sifre:'+p},
   async needsSetup(){try{const d=await this.fs.doc('meta/setup').get();return !d.exists}catch(e){console.error(e);return false}},
-  async profile(u){const d=await this.fs.doc('users/'+u.uid).get();return d.exists?{uid:u.uid,...d.data()}:null},
+  async profile(u){const ref=this.fs.doc('users/'+u.uid);let last;
+    for(let k=0;k<3;k++){try{const d=k?await ref.get({source:'server'}):await ref.get();if(d.exists)return {uid:u.uid,...d.data()};if(k)return null}catch(e){last=e;await new Promise(r=>setTimeout(r,700*(k+1)))}}
+    const er=new Error('oku');er.code=last&&last.code||'';throw er},
   async restore(){if(!this.user)return null;const p=await this.profile(this.user).catch(()=>null);if(!p||!p.active){await this.auth.signOut();return null}return p},
   async setup(un,pw){let c;try{c=await this.auth.createUserWithEmailAndPassword(await this.email(un),this.pw(pw))}catch(e){throw new Error(e.code==='auth/email-already-in-use'?'taken':e.code==='auth/network-request-failed'?'ag':'fail')}
     const now=Date.now(),p={username:un,role:'admin',orgId:'',active:true,createdAt:now,lastLogin:now},b=this.fs.batch();
     b.set(this.fs.doc('users/'+c.user.uid),p);b.set(this.fs.doc('meta/setup'),{at:now,by:c.user.uid});await b.commit();return {uid:c.user.uid,...p}},
   async login(un,pw,rem){const P=firebase.auth.Auth.Persistence;await this.auth.setPersistence(rem?P.LOCAL:P.SESSION);let c;
     try{c=await this.auth.signInWithEmailAndPassword(await this.email(un),this.pw(pw))}catch(e){throw new Error(e.code==='auth/too-many-requests'?'cok':e.code==='auth/network-request-failed'?'ag':'bad')}
-    const p=await this.profile(c.user).catch(()=>null);if(!p){await this.auth.signOut();throw new Error('yok')}if(!p.active){await this.auth.signOut();throw new Error('pasif')}
+    let p;try{p=await this.profile(c.user)}catch(e){await this.auth.signOut();const er=new Error('oku');er.code=e.code;throw er}
+    if(!p){try{await this.fs.doc('pending/'+c.user.uid).set({username:un,at:Date.now()})}catch(e){}await this.auth.signOut();throw new Error('yok')}if(!p.active){await this.auth.signOut();throw new Error('pasif')}
     this.fs.doc('users/'+c.user.uid).update({lastLogin:Date.now()}).catch(()=>{});return p},
   async logout(){this.unsubscribe();await this.auth.signOut()},
   async createUser(un,pw,p){const sec=firebase.apps.find(a=>a.name==='sec')||firebase.initializeApp(FIREBASE_CONFIG,'sec'),sa=sec.auth();
     await sa.setPersistence(firebase.auth.Auth.Persistence.NONE);let c;
     try{c=await sa.createUserWithEmailAndPassword(await this.email(un),this.pw(pw))}catch(e){throw new Error(e.code==='auth/email-already-in-use'?'taken':e.code==='auth/weak-password'?'weak':'fail')}
-    await this.fs.doc('users/'+c.user.uid).set(clean({...p,username:un,createdAt:Date.now()}));await sa.signOut().catch(()=>{})},
+    try{await this.fs.doc('users/'+c.user.uid).set(clean({...p,username:un,createdAt:Date.now()}))}catch(e){await sa.signOut().catch(()=>{});throw new Error('doc')}
+    await sa.signOut().catch(()=>{})},
   async setPassword(){throw new Error('fb')},
   async changeMine(old,pw){const u=this.auth.currentUser;try{await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,this.pw(old)))}catch(e){throw new Error('bad')}await u.updatePassword(this.pw(pw))},
   subscribe(){this.unsubscribe();const fs=this.fs,adm=ME.role==='admin',o=ME.orgId||'-';
     const tok=this.tok=(this.tok||0)+1,uidv=ME.uid;
     const L=(c,q)=>this.uns.push(q.onSnapshot(s=>{if(tok!==this.tok)return;S[c]=s.docs.map(d=>({id:d.id,...d.data()}));onData(c)},e=>{console.error(c,e);toast('Veriler alınamadı ('+c+')')}));
     L('orgs',fs.collection('orgs'));L('ranks',fs.collection('ranks'));L('programs',fs.collection('programs'));
-    if(adm||ME.role==='izle'){L('users',fs.collection('users'));L('people',fs.collection('people'));L('assigns',fs.collection('assigns'));if(adm)L('yoklama',fs.collection('yoklama').where('day','==',TODAY()));else S.yoklama=[]}
+    if(adm||ME.role==='izle'){L('users',fs.collection('users'));L('people',fs.collection('people'));L('assigns',fs.collection('assigns'));if(adm){L('yoklama',fs.collection('yoklama').where('day','==',TODAY()));L('pending',fs.collection('pending'))}else S.yoklama=[]}
     else{L('users',fs.collection('users').where('orgId','==',o));L('people',fs.collection('people').where('orgId','==',o));L('assigns',fs.collection('assigns').where('orgId','==',o));S.yoklama=[]}
     this.uns.push(fs.doc('users/'+uidv).onSnapshot(d=>{if(tok!==this.tok||!ME||ME.uid!==uidv)return;
       if(!d.exists||!d.data().active){toast('Hesabın kapatıldı');doLogout();return}
@@ -639,8 +644,8 @@ function pcard(p,i){const d=dpart(p.date),fresh=FRESH.has(p.id)&&!seeAll();
 function vYon(){
   const tabs=[['hes','Hesaplar'],['mev','Mevkiler'],['ayar','Ayarlar']];
   let c='';
-  if(YS==='hes'){const us=sortU(S.users.slice());
-    c=`<div class="bar" style="margin-top:6px"><p class="lead" style="margin:0;flex:1">Başkan her şeyi yönetir. Bölüm başkanı kendi bölümüne teşkilatçı ekler/çıkarır. Sınıf başkanı kendi bölümünü görür. Her sınıfta en fazla ${MAXSB} sınıf başkanı.</p><button class="btn pri" data-a="addU">${IC.plus}Yeni hesap</button></div>
+  if(YS==='hes'){const us=sortU(S.users.slice());const pd=S.pending.filter(x=>!S.users.some(u=>u.id===x.id));
+    c=`${pd.length?`<div class="box" style="--i:0;margin-top:6px;border-color:#6b5a2f"><h3>Onay bekleyen hesaplar</h3><p>Bu kişiler giriş yapabildi ama hesap kayıtları eksik. Görev ve bölümünü seçip tamamla.</p>${pd.map(x=>`<div class="lg"><span class="phone">${esc(new Date(x.at).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'}))}</span><b>${esc(x.username)}</b><button class="btn sm pri" data-a="pendFix" data-id="${esc(x.id)}">Tamamla</button></div>`).join('')}</div>`:''}<div class="bar" style="margin-top:6px"><p class="lead" style="margin:0;flex:1">Başkan her şeyi yönetir. Bölüm başkanı kendi bölümüne teşkilatçı ekler/çıkarır. Sınıf başkanı kendi bölümünü görür. Her sınıfta en fazla ${MAXSB} sınıf başkanı.</p><button class="btn pri" data-a="addU">${IC.plus}Yeni hesap</button></div>
     <div class="grid">${us.map((u,i)=>{const r=roleOf(u),o=org(u.orgId);
       return `<article class="card" style="--i:${i};display:flex;gap:12px;align-items:center" data-a="editU" data-id="${esc(u.id)}" role="button" tabindex="0"><div class="av" style="border-color:${present(u)?'var(--grn)':r==='admin'?'#fff':'#6e6e75'}">${esc(ini(dname(u)))}</div>
       <div style="flex:1"><b style="font-size:18px">${esc(dname(u))}</b>${u.id===ME.uid?' <small class="org">(sen)</small>':''}
@@ -759,9 +764,9 @@ function savePick(){const {p,oid,q,sel}=PK,id=p.id+'_'+oid,prev=S.assigns.find(a
   toast(sel.size<q?`Kaydedildi (${sel.size}/${q}) — başkana eksik bildirimi gitti`:'Kaydedildi, sayı tamam',prev?()=>B.set('assigns',id,prev):null)}
 
 /* hesap */
-function userForm(u,pre={}){const isNew=!u;u=u||{username:'',name:'',phone:'',role:pre.role||'bolum',orgId:pre.org||'',sinif:+pre.s||1,active:true};
+function userForm(u,pre={}){const isNew=!u,pend=!!(u&&u._pend);u=u||{username:'',name:'',phone:'',role:pre.role||'bolum',orgId:pre.org||'',sinif:+pre.s||1,active:true};
   const self=!isNew&&u.id===ME.uid,r=roleOf(u);
-  openSheet(`<form id="uf"><h2>${isNew?'Yeni hesap':'Hesabı düzenle'}</h2><p class="sub">${isNew?'Bölüm başkanı teşkilatçı ekleyip çıkarabilir. Sınıf başkanı kendi bölümünü görür.':esc(u.username)}</p>
+  openSheet(`<form id="uf"><h2>${isNew?'Yeni hesap':pend?'Hesabı tamamla':'Hesabı düzenle'}</h2><p class="sub">${isNew?'Bölüm başkanı teşkilatçı ekleyip çıkarabilir. Sınıf başkanı kendi bölümünü görür.':esc(u.username)}</p>
    <label class="f"><span>Ad soyad</span><input class="inp" name="name" value="${esc(u.name||'')}" autocomplete="off"></label>
    <label class="f"><span>Telefon</span><input class="inp" name="phone" type="tel" inputmode="tel" value="${esc(u.phone||'')}" placeholder="05xx xxx xx xx"></label>
    ${isNew?`<label class="f"><span>Kullanıcı adı</span><input class="inp" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="İstediğin kullanıcı adı"></label>`:''}
@@ -772,7 +777,7 @@ function userForm(u,pre={}){const isNew=!u;u=u||{username:'',name:'',phone:'',ro
    <div class="f" id="sinSel"${r==='sinif'?'':' hidden'}><span>Sınıf</span>${opts('sinif',u.sinif||1,SINIF.map(x=>[x,x+'. Sınıf']))}</div>
    ${self?'':`<div class="f"><span>Durum</span>${opts('active',u.active?'1':'0',[['1','Aktif'],['0','Pasif (giriş yapamaz)']])}</div>`}
    <p class="err"></p>
-   <div class="acts">${isNew||self?'':'<button type="button" class="btn dng l" data-a="delU">Sil</button>'}<button type="button" class="btn" data-a="close">Vazgeç</button><button type="button" class="btn pri sv">Kaydet</button></div></form>`);
+   <div class="acts">${pend?'<button type="button" class="btn dng l" data-a="pendDel">Reddet</button>':isNew||self?'':'<button type="button" class="btn dng l" data-a="delU">Sil</button>'}<button type="button" class="btn" data-a="close">Vazgeç</button><button type="button" class="btn pri sv">Kaydet</button></div></form>`);
   $('#uf').dataset.id=u.id||'';
   wire('#uf',async f=>{const d=Object.fromEntries(new FormData(f));const er=m=>f.querySelector('.err').textContent=m;
     const role=self?u.role:d.role,active=self?true:d.active==='1',orgId=role==='admin'?'':d.orgId,sinif=role==='sinif'?(+d.sinif||1):0;
@@ -781,9 +786,10 @@ function userForm(u,pre={}){const isNew=!u;u=u||{username:'',name:'',phone:'',ro
     if(!isNew&&u.role==='admin'&&(role!=='admin'||!active)&&S.users.filter(x=>x.role==='admin'&&x.active).length<2)return er('En az bir aktif başkan hesabı kalmalı');
     const data={name:uName(d.name),phone:(d.phone||'').trim(),role,orgId,sinif,active,rankId:d.rankId||''};
     if(isNew){const un=uName(d.username);if(!un)return er('Kullanıcı adı yaz');if(!d.pw)return er('Şifre yaz');
-      try{await B.createUser(un,d.pw,data)}catch(e){return er(e.message==='taken'?'Bu kullanıcı adı zaten kullanılıyor':'Hesap oluşturulamadı')}
+      try{await B.createUser(un,d.pw,data)}catch(e){return er(e.message==='taken'?'Bu kullanıcı adı zaten kullanılıyor. Kişi bu adla bir kez giriş yapmayı denerse "Onay bekleyen hesaplar"a düşer, oradan tamamlayabilirsin.':e.message==='doc'?'Hesap açıldı ama kaydı yazılamadı. Kişi giriş yapmayı deneyince "Onay bekleyen hesaplar"a düşecek, oradan tamamla.':'Hesap oluşturulamadı')}
       closeSheet();openSheet(`<h2>Hesap oluşturuldu</h2><p class="sub">${esc(data.name||un)} · ${esc(ROLE[role])}. Bu bilgileri kendisine ilet.</p><div class="box"><p style="margin:0;color:var(--ink);font-size:17px">Kullanıcı adı: <b>${esc(un)}</b><br>Şifre: <b>${esc(d.pw)}</b></p></div>
         <div class="acts"><button class="btn" data-a="cp" data-v="${esc('Gazi BESYO Teşkilatı\nKullanıcı adı: '+un+'\nŞifre: '+d.pw)}">Kopyala</button><button class="btn pri" data-a="close">Tamam</button></div>`);return}
+    if(pend){B.set('users',u.id,{...data,username:u.username,createdAt:Date.now()});B.del('pending',u.id);closeSheet();toast(u.username+' hesabı tamamlandı');return}
     if(d.pw)await B.setPassword(u.id,d.pw);
     B.upd('users',u.id,data);closeSheet();toast('Kaydedildi')})}
 function acctSheet(){const o=org(ME.orgId);
@@ -837,6 +843,8 @@ document.addEventListener('click',e=>{
     B.upd('users',ME.uid,patch);B.add('yoklama',{uid:ME.uid,name:dname(ME),in:inn,gel:inn&&!was,durum:inn?v:'',at:now,day:TODAY()});Object.assign(ME,patch);
     toast(!inn?'Okuldan çıkış yapıldı':!was?'Okula geldin':DUR[v][0]+' olarak işaretlendin');render(false);break}
   case 'editU':userForm(S.users.find(u=>u.id===id));break;
+  case 'pendFix':{const x=S.pending.find(y=>y.id===id);if(x)userForm({id:x.id,username:x.username,name:'',phone:'',role:'bolum',orgId:'',sinif:1,active:true,_pend:true});break}
+  case 'pendDel':{const x=$('#uf').dataset.id;closeSheet();B.del('pending',x);toast('Bekleyen kayıt silindi');break}
   case 'genpw':{const c='abcdefghjkmnpqrstuvwxyz23456789';const r=new Uint32Array(8);try{crypto.getRandomValues(r)}catch(_){r.forEach((x,i)=>r[i]=Math.random()*1e9)}b.parentElement.querySelector('input').value=[...r].map(x=>c[x%c.length]).join('');break}
   case 'delU':{const u=S.users.find(x=>x.id===$('#uf').dataset.id);ask('Hesabı sil',`"${dname(u)}" artık giriş yapamaz.${B.mode==='fb'?' Bu kullanıcı adı tekrar kullanılamaz; geçici kapatmak için Pasif yap.':''}`,()=>{B.del('users',u.id);toast('Hesap silindi')});break}
   case 'addR':{const R=ranks();B.add('ranks',{name:'Yeni mevki',color:'#bdbdc2',order:R.length?(R[R.length-1].order??R.length)+1:0});break}
@@ -907,7 +915,7 @@ wire('#gform',async()=>{
   try{ME=await B.login(un,pw,$('#grem').checked)}catch(e){
     const m=e.message;if(m==='bad'){if(++fails>=5){lockT=Date.now()+30000;fails=0}}
     await new Promise(r=>setTimeout(r,300));
-    return err(m==='pasif'?'Bu hesap pasif. Başkanla görüş':m==='cok'?'Çok fazla deneme. Biraz sonra tekrar dene':m==='ag'?'İnternet bağlantısı yok':m==='yok'?'Hesap kaydı bulunamadı. Başkanla görüş':'Kullanıcı adı veya şifre hatalı')}
+    return err(m==='pasif'?'Bu hesap pasif. Başkanla görüş':m==='cok'?'Çok fazla deneme. Biraz sonra tekrar dene':m==='ag'?'İnternet bağlantısı yok':m==='yok'?'Hesabının kaydı eksik. Başkana bildirildi; başkan onaylayınca girebilirsin.':m==='oku'?'Hesap bilgisi sunucudan okunamadı'+(e.code?' ('+e.code+')':'')+'. İnternetini kontrol edip tekrar dene.':'Kullanıcı adı veya şifre hatalı')}
   fails=0;enter()});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();INST=e;$('#ginst').hidden=!$('#gate').classList.contains('out')?false:true;if(ME)headerSetup()});
 addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(ME&&tabsFor().includes(v)&&v!==view){view=v;sub='';render(true)}});
