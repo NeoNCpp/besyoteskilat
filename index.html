@@ -457,7 +457,7 @@ const isBolum=()=>roleOf(ME)==='bolum';
 const canEdit=oid=>isAdmin()||(isBolum()&&ME.orgId===oid);
 const ROLEORD={admin:0,bolum:1,sinif:2};
 const uRank=u=>{const R=ranks(),i=R.findIndex(r=>r.id===u.rankId);return i<0?R.length:i};
-const sortU=a=>a.sort((x,y)=>uRank(x)-uRank(y)||(ROLEORD[roleOf(x)]??3)-(ROLEORD[roleOf(y)]??3)||dname(x).localeCompare(dname(y),'tr'));
+const sortU=a=>a.sort((x,y)=>uRank(x)-uRank(y)||(x.createdAt||0)-(y.createdAt||0)||dname(x).localeCompare(dname(y),'tr'));
 const present=u=>!!u&&!!u.atSchool&&!!u.atSince&&ymd(new Date(u.atSince))===TODAY();
 const DUR={okul:['Müsait','Müsaitim','Müsaitsin','ok'],ders:['Derste','Dersteyim','Derstesin','book'],program:['Programda','Programdayım','Programdasın','cal']};
 const durum=u=>present(u)?(DUR[u.durum]?u.durum:'okul'):'';
