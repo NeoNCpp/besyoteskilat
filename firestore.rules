@@ -6,6 +6,7 @@ rules_version = '2';
 // Fakülte İkinci Başkan Yardımcısı (izle): tüm teşkilatı görür, hiçbir şeyi değiştiremez.
 // Herkes kendi yoklamasını işaretler; fakülte yönetiminin anlık durumunu herkes görür, hareket geçmişini sadece başkan görür.
 // Bölüm ve sınıf başkanları sadece kendi bölümlerini görür.
+// Başkan Panel'den program, toplantı ve bildirim gönderir; geçmişi sadece başkan görür.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
@@ -68,6 +69,12 @@ service cloud.firestore {
         && request.resource.data.orgId == myOrg()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'sinif']));
       allow delete: if admin() || (bolum() && resource.data.orgId == myOrg());
+    }
+
+    // Bildirimler: başkan gönderir/siler, tüm yönetim okur.
+    match /notices/{id} {
+      allow read: if active();
+      allow create, delete: if admin();
     }
 
     match /programs/{id} {
