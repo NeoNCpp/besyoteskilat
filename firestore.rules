@@ -71,6 +71,22 @@ service cloud.firestore {
       allow delete: if admin() || (bolum() && resource.data.orgId == myOrg());
     }
 
+    // Oyun sıralaması: herkes görür, herkes sadece kendi skorunu yazar; başkan silebilir.
+    match /scores/{uid} {
+      allow read: if active();
+      allow create, update: if active() && request.auth.uid == uid
+        && request.resource.data.best is int
+        && request.resource.data.best >= 0 && request.resource.data.best <= 2000
+        && request.resource.data.keys().hasOnly(['best', 'name', 'role', 'at', 'plays']);
+      allow delete: if admin();
+    }
+
+    // Ayarlar (oyundaki yüz resmi vb.): herkes okur, sadece başkan değiştirir.
+    match /settings/{id} {
+      allow read: if active();
+      allow write: if admin();
+    }
+
     // Bildirimler: başkan gönderir/siler, tüm yönetim okur.
     match /notices/{id} {
       allow read: if active();
