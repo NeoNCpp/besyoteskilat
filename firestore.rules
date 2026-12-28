@@ -93,6 +93,22 @@ service cloud.firestore {
       allow create, delete: if admin();
     }
 
+    // Toplantı katılımı: herkes sadece kendi cevabını yazar/siler; tüm cevapları sadece başkan görür.
+    match /katilim/{id} {
+      allow read: if admin() || (active() && resource.data.uid == request.auth.uid);
+      allow create, update: if active()
+        && request.resource.data.uid == request.auth.uid
+        && id == request.resource.data.meetId + '_' + request.auth.uid
+        && request.resource.data.ans in ['evet', 'hayir'];
+      allow delete: if admin() || (active() && resource.data.uid == request.auth.uid);
+    }
+
+    // Günün programı (ana sayfa): herkes okur, sadece başkan yazar.
+    match /gunluk/{id} {
+      allow read: if active();
+      allow write: if admin();
+    }
+
     match /programs/{id} {
       allow read: if active();
       allow write: if admin();
